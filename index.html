@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BTC 15m watcher</title>
+<meta name="claude:search" content="A phone-friendly live watcher for Polymarket's Bitcoin Up or Down 15-minute markets. It shows a model probability of Up on a horizontal gauge next to the market's bid and ask, a countdown, the price to beat, and the expected value of each trade after fees. Looks like a precision instrument readout in aluminium and orange.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#141517,#e9eaec);--mut:light-dark(#5d6168,#9a9ea6);--line:light-dark(#c9cbcf,#2c2e33);--card:light-dark(#f6f6f7,#1c1d21);--acc:#ff4f00;--up:light-dark(#137a35,#3ecf72);--dn:light-dark(#c4281c,#ff6b5e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,-apple-system,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+main{max-width:620px;margin:0 auto;padding:16px 16px 40px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+h1{font-size:15px;font-weight:500;margin:0;color:var(--mut)}
+#win{font-size:20px;font-weight:700;margin:2px 0 0;line-height:1.15}
+#clock{font-size:44px;font-weight:700;line-height:1;letter-spacing:-.02em}
+#clock.hot{color:var(--acc)}
+.gauge{margin:22px 0 8px}
+.read{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+#pup{font-size:52px;font-weight:700;line-height:1.05;letter-spacing:-.03em}
+#pup small{font-size:17px;font-weight:500;color:var(--mut);letter-spacing:0}
+#mkt{font-size:17px;color:var(--mut);text-align:right}
+.scale{position:relative;height:56px;margin-top:14px;border-top:2px solid var(--ink)}
+.ticks{position:absolute;inset:0;background:repeating-linear-gradient(90deg,var(--ink) 0 1px,transparent 1px 10%);height:12px;opacity:.55}
+.ticks2{position:absolute;inset:0;background:repeating-linear-gradient(90deg,var(--ink) 0 1px,transparent 1px 2%);height:6px;opacity:.3}
+.lab{position:absolute;top:30px;font-size:13px;color:var(--mut);transform:translateX(-50%)}
+#band{position:absolute;top:-9px;height:16px;background:var(--mut);opacity:.45;border-radius:2px;transition:left .4s,width .4s}
+#ptr{position:absolute;top:-22px;width:3px;height:44px;background:var(--acc);transform:translateX(-50%);transition:left .4s}
+#ptr::after{content:"";position:absolute;top:-8px;left:-6px;border:7.5px solid transparent;border-top:9px solid var(--acc)}
+.legend{font-size:13px;color:var(--mut);margin-top:4px}
+.legend b{display:inline-block;width:10px;height:10px;vertical-align:-1px;margin-right:4px}
+.prices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin:18px 0}
+.prices div{background:var(--card);padding:10px 12px}
+.prices span{display:block;font-size:13px;color:var(--mut)}
+.prices strong{font-size:17px;font-weight:500}
+#sig{padding:16px;border-radius:6px;background:var(--card);border:1px solid var(--line);margin-bottom:18px}
+#sig.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#sig.warn{border-color:var(--acc)}
+#sigt{font-size:22px;font-weight:700;line-height:1.2}
+#sigd{font-size:15px;margin-top:4px;opacity:.9}
+h2{font-size:15px;font-weight:500;color:var(--mut);margin:22px 0 6px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-weight:500;color:var(--mut);font-size:13px;text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}
+td{text-align:right;padding:9px 4px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+.u{color:var(--up);font-weight:700}.d{color:var(--dn);font-weight:700}
+.pos{color:var(--acc);font-weight:700}.dim{color:var(--mut)}
+details{margin-top:22px;border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mut)}
+label{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;font-size:15px}
+input{font:16px Geist,system-ui,sans-serif;width:6.5em;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--ink)}
+input:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+footer{margin-top:18px;font-size:13px;color:var(--mut)}
+@media(prefers-reduced-motion:reduce){#band,#ptr{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>Polymarket · Bitcoin Up or Down · 15 min</h1><p id="win">Connecting…</p></div>
+    <div id="clock">--:--</div>
+  </header>
+
+  <section class="gauge" aria-label="Chance of Up">
+    <div class="read">
+      <div id="pup">--<small> model chance of Up</small></div>
+      <div id="mkt">market —</div>
+    </div>
+    <div class="scale">
+      <div class="ticks"></div><div class="ticks2"></div>
+      <div id="band" style="left:0;width:0"></div>
+      <div id="ptr" style="left:50%"></div>
+      <span class="lab" style="left:0;transform:none">0% Down</span>
+      <span class="lab" style="left:50%">50</span>
+      <span class="lab" style="left:auto;right:0;transform:none">100% Up</span>
+    </div>
+    <div class="legend"><b style="background:var(--acc)"></b>model &nbsp; <b style="background:var(--mut);opacity:.6"></b>Up bid–ask on Polymarket</div>
+  </section>
+
+  <div class="prices">
+    <div><span id="ptbl">Price to beat</span><strong id="ptb">—</strong></div>
+    <div><span>BTC now (est.)</span><strong id="est">—</strong></div>
+    <div><span>Gap</span><strong id="gap">—</strong></div>
+    <div><span>1σ move left</span><strong id="sd">—</strong></div>
+    <div><span>Per +$10 BTC</span><strong id="dl">—</strong></div>
+    <div><span>Feed noise</span><strong id="bs">—</strong></div>
+  </div>
+
+  <div id="sig"><div id="sigt">Waiting for data</div><div id="sigd">Loading prices from Coinbase and Polymarket…</div></div>
+
+  <h2>Fair value vs book</h2>
+  <table>
+    <thead><tr><th>Side</th><th>Model</th><th>Bid</th><th>Ask</th><th>Model−mid</th></tr></thead>
+    <tbody id="book"></tbody>
+  </table>
+
+  <h2>Expected value per share after taker fee</h2>
+  <table>
+    <thead><tr><th>Trade</th><th>Price</th><th>EV</th></tr></thead>
+    <tbody id="ev"></tbody>
+  </table>
+
+  <details>
+    <summary>Settings</summary>
+    <label for="minEdge">Flag trades with EV of at least (¢)<input id="minEdge" type="number" step="0.5" inputmode="decimal"></label>
+    <label for="maxEdge">Treat EV above this as suspect (¢)<input id="maxEdge" type="number" step="1" inputmode="decimal"></label>
+    <label for="maxBasis">Mute signals when feed noise exceeds (%)<input id="maxBasis" type="number" step="5" inputmode="decimal"></label>
+  </details>
+
+  <footer><span id="status">starting</span><br>Watches only: it places no orders. Model tuned on 672 resolved markets; BTC price from Coinbase stands in for the Chainlink resolution feed.</footer>
+</main>
+
+<script>
+{
+const P = {volMult:0.9, dof:10, basisSd:1.584e-4, hlMin:30, wFast:0.25, floor:0.005};
+const GAMMA='https://gamma-api.polymarket.com', CLOB='https://clob.polymarket.com', CB='https://api.exchange.coinbase.com';
+const $=id=>document.getElementById(id);
+const S={ticks:[], fastVar:null, lastFT:null, lastFX:null, slowSig:null, basis:-1.194e-4, basisDone:new Set(),
+         mkt:null, books:{}, status:'starting'};
+const cfg={minEdge:2, maxEdge:15, maxBasis:25};
+try{Object.assign(cfg, JSON.parse(localStorage.getItem('btc15cfg')||'{}'))}catch(e){}
+for(const k of Object.keys(cfg)){const el=$(k); el.value=cfg[k]; el.addEventListener('change',()=>{
+  const v=parseFloat(el.value); if(isFinite(v)){cfg[k]=v; try{localStorage.setItem('btc15cfg',JSON.stringify(cfg))}catch(e){}}})}
+
+// ---------- math: unit-variance Student-t CDF
+function lgamma(x){const c=[76.18009172947146,-86.50532032941677,24.01409824083091,-1.231739572450155,0.1208650973866179e-2,-0.5395239384953e-5];
+  let y=x,t=x+5.5; t-=(x+0.5)*Math.log(t); let s=1.000000000190015; for(const v of c)s+=v/++y; return -t+Math.log(2.5066282746310005*s/x)}
+function betacf(a,b,x){let qab=a+b,qap=a+1,qam=a-1,c=1,d=1-qab*x/qap; if(Math.abs(d)<1e-30)d=1e-30; d=1/d; let h=d;
+  for(let m=1;m<=200;m++){const m2=2*m; let aa=m*(b-m)*x/((qam+m2)*(a+m2)); d=1+aa*d; if(Math.abs(d)<1e-30)d=1e-30; c=1+aa/c; if(Math.abs(c)<1e-30)c=1e-30; d=1/d; h*=d*c;
+    aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2)); d=1+aa*d; if(Math.abs(d)<1e-30)d=1e-30; c=1+aa/c; if(Math.abs(c)<1e-30)c=1e-30; d=1/d; const del=d*c; h*=del; if(Math.abs(del-1)<3e-12)break}
+  return h}
+function ibeta(x,a,b){if(x<=0)return 0; if(x>=1)return 1;
+  const bt=Math.exp(lgamma(a+b)-lgamma(a)-lgamma(b)+a*Math.log(x)+b*Math.log(1-x));
+  return x<(a+1)/(a+b+2)? bt*betacf(a,b,x)/a : 1-bt*betacf(b,a,1-x)/b}
+function cdf(z,v){const t=z*Math.sqrt(v/(v-2)); const p=0.5*ibeta(v/(v+t*t),v/2,0.5); return t>0?1-p:p}
+
+function probUp(x, logK, tau, sig, realized, est){
+  tau=Math.max(tau,0); const s=sig*P.volMult; let mean,vp;
+  if(tau>60){mean=x; vp=s*s*(tau-40)} else {mean=(realized+tau*x)/60; vp=s*s*tau**3/10800}
+  const vb=P.basisSd**2*(est?2:1), v=vp+vb;
+  let p=cdf((mean-logK)/Math.sqrt(Math.max(v,1e-18)),P.dof);
+  return [Math.min(Math.max(p,P.floor),1-P.floor), vb/Math.max(v,1e-18)]}
+
+// ---------- state helpers
+function sigma(){const f=S.fastVar==null?null:Math.sqrt(S.fastVar), s=S.slowSig;
+  if(s==null)return f; if(f==null)return s; return Math.sqrt(P.wFast*f*f+(1-P.wFast)*s*s)}
+function addTick(ts,mid){const x=Math.log(mid); S.ticks.push([ts,x]); if(S.ticks.length>3600)S.ticks.shift();
+  if(S.lastFT==null){S.lastFT=ts;S.lastFX=x;return}
+  const dt=ts-S.lastFT; if(dt>=5){const r=x-S.lastFX, smp=r*r/dt;
+    if(dt<120) S.fastVar = S.fastVar==null? smp : S.fastVar + (1-0.5**(dt/300))*(smp-S.fastVar);
+    S.lastFT=ts;S.lastFX=x}}
+function twap(a,b){const pts=S.ticks.filter(t=>t[0]<=b); if(!pts.length||pts[0][0]>a+5)return null;
+  let I=0,cov=0; for(let i=0;i<pts.length;i++){const t1=i+1<pts.length?pts[i+1][0]:b, lo=Math.max(pts[i][0],a), hi=Math.min(t1,b);
+    if(hi>lo && t1-pts[i][0]<10){I+=pts[i][1]*(hi-lo);cov+=hi-lo}} return cov>0?[I,cov]:null}
+const fee=(m,p)=>m.fees.rate*(p*(1-p))**m.fees.exp;
+
+// ---------- network
+let okCount=0, failCount=0;
+async function j(url){let r; try{r=await fetch(url,{cache:'no-store'})}catch(e){failCount++; throw e} okCount++; if(!r.ok)throw new Error(r.status+' '+url.split('/')[2]); return r.json()}
+function parseEvent(ev){const m=ev.markets&&ev.markets[0]; if(!m)return null;
+  const out=JSON.parse(m.outcomes||'[]'), tok=JSON.parse(m.clobTokenIds||'[]'); const T={}; out.forEach((o,i)=>T[o]=tok[i]);
+  const fs=m.feeSchedule||{};
+  return {slug:ev.slug,title:ev.title,start:+ev.slug.split('-').pop(),end:Date.parse(m.endDate||ev.endDate)/1000,
+    up:T.Up,down:T.Down,ptb:(ev.eventMetadata||{}).priceToBeat??null,
+    fees:{rate:m.feesEnabled===false?0:(fs.rate??0.05),exp:fs.exponent??1}}}
+function parseBook(b){let bb=null,ba=null; for(const x of b.bids||[]){const p=+x.price; if(!bb||p>bb[0])bb=[p,+x.size]}
+  for(const x of b.asks||[]){const p=+x.price; if(!ba||p<ba[0])ba=[p,+x.size]} return {bid:bb,ask:ba}}
+
+async function priceLoop(){try{const t=await j(CB+'/products/BTC-USD/ticker'); addTick(Date.now()/1000,(+t.bid + +t.ask)/2)}
+  catch(e){S.status='Coinbase: '+e.message} setTimeout(priceLoop,1000)}
+async function volLoop(){try{const end=Math.floor(Date.now()/60000)*60, st=end-300*60;
+    const rows=S.rows=await j(`${CB}/products/BTC-USD/candles?granularity=60&start=${new Date(st*1000).toISOString()}&end=${new Date((end-60)*1000).toISOString()}`);
+    const c=rows.sort((a,b)=>a[0]-b[0]).map(r=>r[4]); let v=null; const a=1-0.5**(1/P.hlMin);
+    for(let i=1;i<c.length;i++){const r=Math.log(c[i]/c[i-1]), s=r*r/60; v=v==null?s:v+a*(s-v)}
+    if(v!=null)S.slowSig=Math.sqrt(v); if(!S.ticks.length&&c.length)addTick(Date.now()/1000,c[c.length-1]);
+  }catch(e){S.status='Candles: '+e.message} setTimeout(volLoop,60000)}
+async function marketLoop(){try{const now=Date.now()/1000, ws=Math.floor(now/900)*900;
+    if(!S.mkt||S.mkt.start!==ws||S.mkt.ptb==null){const evs=await j(`${GAMMA}/events?slug=btc-updown-15m-${ws}`);
+      const m=evs.length?parseEvent(evs[0]):null; if(m){if(!S.mkt||S.mkt.start!==m.start)S.books={}; S.mkt=m}}
+    const m=S.mkt;
+    if(m&&m.ptb&&!S.basisDone.has(m.slug)&&now>m.start+1){const tw=twap(m.start-60,m.start);
+      if(tw&&tw[1]>50){S.basis+=0.3*(tw[0]/tw[1]-Math.log(m.ptb)-S.basis);S.basisDone.add(m.slug)} else if(now>m.start+30)S.basisDone.add(m.slug)}
+    S.status=m?(m.ptb?'live':'price to beat not published yet, using estimate'):'no market found for this window';
+  }catch(e){S.status='Polymarket: '+e.message} setTimeout(marketLoop,2000)}
+async function bookLoop(){const m=S.mkt; if(m){try{const [u,d]=await Promise.all([j(`${CLOB}/book?token_id=${m.up}`),j(`${CLOB}/book?token_id=${m.down}`)]);
+    if(S.mkt===m)S.books={Up:parseBook(u),Down:parseBook(d)}}catch(e){S.status='Order book: '+e.message}} setTimeout(bookLoop,1000)}
+
+// ---------- model snapshot
+function snapshot(now){const m=S.mkt, sg=sigma(); if(!m||!S.ticks.length||sg==null||now>=m.end)return null;
+  let ptb=m.ptb, est=false;
+  if(ptb==null){if(now<m.start+1)return null; const tw=twap(m.start-60,m.start);
+    if(tw&&tw[1]>=50) ptb=Math.exp(tw[0]/tw[1]-S.basis);
+    else {const r=(S.rows||[]).find(r=>r[0]===m.start-60); if(!r)return null;     // [time, low, high, open, close]
+      ptb=(r[1]+r[2]+r[3]+r[4])/4*Math.exp(-S.basis)}
+    est=true}
+  const tau=Math.max(m.end-now,0), x=S.ticks[S.ticks.length-1][1]-S.basis, lk=Math.log(ptb);
+  const el=tau<=60?Math.min(60,60-tau):0; let real=0;
+  if(tau<=60){const tw=twap(m.end-60,now); real=tw?(tw[0]/tw[1]-S.basis)*el:x*el}
+  const [p,bs]=probUp(x,lk,tau,sg,real,est);
+  const bump=Math.log(1+10/Math.exp(x)), [pb]=probUp(x+bump,lk,tau,sg,real,est);
+  return {tau,p,bs,est,ptb,px:Math.exp(x),d10:pb-p,sd:Math.exp(x)*sg*P.volMult*Math.sqrt(Math.max(tau,1))}}
+
+function edges(s){const out=[], m=S.mkt;
+  for(const [side,fair] of [['Up',s.p],['Down',1-s.p]]){const b=S.books[side]; if(!b)continue;
+    if(b.ask)out.push({side,act:'Buy',px:b.ask[0],ev:fair-b.ask[0]-fee(m,b.ask[0])});
+    if(b.bid)out.push({side,act:'Sell',px:b.bid[0],ev:b.bid[0]-fair-fee(m,b.bid[0])})}
+  return out.sort((a,b)=>b.ev-a.ev)}
+function judge(s,e){if(e.ev*100<cfg.minEdge)return [false,''];
+  if(s.bs*100>cfg.maxBasis)return [false,'muted: too close to call'];
+  if(e.ev*100>cfg.maxEdge)return [false,'suspect: market likely knows more']; return [true,'']}
+
+// ---------- render
+const $$=(n,d=2)=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const c=v=>(v*100).toFixed(1)+'¢';
+function render(){const now=Date.now()/1000, m=S.mkt, s=snapshot(now);
+  $('status').textContent='Status: '+S.status;
+  if(m){$('win').textContent=m.title.replace('Bitcoin Up or Down - ',''); const left=Math.max(0,m.end-now);
+    $('clock').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(Math.floor(left%60)).padStart(2,'0');
+    $('clock').className=left<=60?'hot':''}
+  if(!s){ if(!okCount&&failCount>=3){$('sig').className='warn'; $('sigt').textContent='This viewer blocks internet access';
+      $('sigd').textContent='The page could not reach Polymarket or Coinbase. File previews (Files app, in-app viewers) usually block this. Open the page from a web address in Safari or Chrome instead.'}
+    else {$('sigt').textContent='Waiting for data'; $('sigd').textContent=S.status} return}
+  $('pup').innerHTML=Math.round(s.p*100)+'%<small> model chance of Up</small>';
+  const ub=S.books.Up;
+  if(ub&&ub.bid&&ub.ask){$('mkt').textContent=`market ${(ub.bid[0]*100).toFixed(0)}–${(ub.ask[0]*100).toFixed(0)}¢`;
+    $('band').style.left=ub.bid[0]*100+'%'; $('band').style.width=Math.max(0.6,(ub.ask[0]-ub.bid[0])*100)+'%'}
+  else $('mkt').textContent='market —';
+  $('ptr').style.left=s.p*100+'%';
+  $('ptbl').textContent=s.est?'Price to beat (est.)':'Price to beat';
+  $('ptb').textContent=$$(s.ptb); $('est').textContent=$$(s.px);
+  const g=s.px-s.ptb; $('gap').textContent=(g>=0?'+':'−')+$$(Math.abs(g)); $('gap').className=g>=0?'u':'d';
+  $('sd').textContent='±'+$$(s.sd,0); $('dl').textContent=(s.d10>=0?'+':'')+(s.d10*100).toFixed(1)+'¢';
+  $('bs').textContent=Math.round(s.bs*100)+'%';
+
+  $('book').innerHTML=[['Up',s.p,'u'],['Down',1-s.p,'d']].map(([side,f,cl])=>{const b=S.books[side]||{};
+    const mid=b.bid&&b.ask?(b.bid[0]+b.ask[0])/2:null;
+    return `<tr><td class="${cl}">${side}</td><td>${(f*100).toFixed(1)}%</td><td>${b.bid?c(b.bid[0]):'—'}</td><td>${b.ask?c(b.ask[0]):'—'}</td><td>${mid==null?'—':((f-mid)*100>=0?'+':'')+((f-mid)*100).toFixed(1)+'¢'}</td></tr>`}).join('');
+  const E=edges(s);
+  $('ev').innerHTML=E.map(e=>{const [ok,why]=judge(s,e);
+    return `<tr><td><span class="${e.side==='Up'?'u':'d'}">${e.act} ${e.side}</span>${e.act==='Sell'?' <span class="dim">(if holding)</span>':''}${why?`<br><span class="dim" style="font-size:13px">${why}</span>`:''}</td><td>${c(e.px)}</td><td class="${ok?'pos':'dim'}">${e.ev>=0?'+':''}${(e.ev*100).toFixed(2)}¢</td></tr>`}).join('');
+
+  const best=E.find(e=>judge(s,e)[0]), sig=$('sig');
+  if(s.bs*100>cfg.maxBasis){sig.className='warn'; $('sigt').textContent='Too close to call';
+    $('sigd').textContent='The result now hinges on a few dollars of Chainlink vs Coinbase difference. Traders watching Chainlink know more than this model. Signals are muted.'}
+  else if(best){sig.className='on'; $('sigt').textContent=`${best.act} ${best.side} at ${c(best.px)}`;
+    const k=best.act==='Buy'?Math.max(0,((best.side==='Up'?s.p:1-s.p)-best.px)/(1-best.px))*50:0;
+    $('sigd').textContent=`EV ${'+'+(best.ev*100).toFixed(2)}¢ per share after fee`+(k?` · half-Kelly ${k.toFixed(1)}% of bankroll`:'')+(s.est?' · price to beat is estimated':'')}
+  else {sig.className=''; $('sigt').textContent='No trade';
+    $('sigd').textContent=`No side clears ${cfg.minEdge}¢ of expected value after the taker fee.`+(s.est?' Price to beat is estimated.':'')}
+}
+priceLoop(); volLoop(); marketLoop(); bookLoop(); setInterval(render,1000);
+}
+</script>
+</body>
+</html>
